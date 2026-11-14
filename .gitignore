@@ -1,6 +1,8 @@
 __pycache__/
+.pytest_cache/
 build/
 dist/
 *.egg-info/
 .env
 .local/
+.vscode/
