@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,13 +8,19 @@ dynamic = ["version"]
 description = "Python SDK for the bitbank REST API"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "tomoking2004" },
 ]
 keywords = ["bitbank", "cryptocurrency", "trading", "api"]
 dependencies = [
     "requests>=2.32",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
 ]
 
 [project.urls]
@@ -29,3 +35,6 @@ include = ["bitbank*"]
 
 [tool.setuptools.package-data]
 bitbank = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

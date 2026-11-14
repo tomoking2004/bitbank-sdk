@@ -1,49 +1,92 @@
-"""Exceptions and error-code reference for the bitbank SDK."""
+"""Exceptions and the error-code table of the bitbank SDK.
+
+Every request that fails raises a :class:`BitbankError`. Its
+``outcome_unknown`` flag tells whether the exchange may have acted on the
+request anyway.
+"""
 
 __all__ = [
     "BitbankError",
     "BitbankAPIError",
     "BitbankNetworkError",
+    "BitbankCredentialsError",
     "ERROR_CODES",
 ]
 
+from collections.abc import Mapping
+from types import MappingProxyType
+
 
 class BitbankError(Exception):
-    """Base class for every error raised by this SDK."""
+    """Base class of the errors a failed request raises.
+
+    Attributes:
+        outcome_unknown: ``True`` if the exchange may have acted on the
+            request although it failed. After such a failure of an order
+            or a cancellation, look the order up
+            (:meth:`bitbank.Client.fetch_active_orders`,
+            :meth:`bitbank.Client.fetch_trades`) before sending the
+            request again — a blind retry of an order can place it twice.
+            ``False`` means the exchange plainly rejected the request, or
+            nothing was sent.
+    """
+
+    outcome_unknown: bool
 
 
 class BitbankAPIError(BitbankError):
-    """The exchange received the request but rejected it.
+    """The exchange answered the request with an error code.
+
+    ``outcome_unknown`` is ``False`` for a plain rejection (e.g. ``60001``
+    insufficient funds) and ``True`` for a system error or a timeout
+    (``10001``, ``10003``, ``10005``, ``70001``–``70003``, ``70012``) and
+    for a code missing from :data:`ERROR_CODES`.
 
     Attributes:
         code: bitbank error code (e.g. ``60001``), or ``None`` if the
-            response carried no code.
-        endpoint: Label of the failed request
-            (e.g. ``"POST /user/spot/order"``).
+            response carried no integer code.
+        request: The failed request (e.g. ``"POST /user/spot/order"``).
     """
 
-    def __init__(self, code: int | None, endpoint: str) -> None:
-        unknown = "unknown error (see bitbank errors.md)"
-        detail = unknown if code is None else ERROR_CODES.get(code, unknown)
-        super().__init__(f"{endpoint}: error {code}: {detail}")
+    def __init__(self, code: int | None, request: str) -> None:
+        detail = ERROR_CODES.get(code, "unknown error (see bitbank errors.md)")
+        super().__init__(f"{request}: error {code}: {detail}")
         self.code = code
-        self.endpoint = endpoint
+        self.request = request
+        self.outcome_unknown = (
+            code not in ERROR_CODES or code in _OUTCOME_UNKNOWN_CODES
+        )
+
+    def __reduce__(self) -> tuple:
+        # Lets the error cross process boundaries (pickle) intact.
+        return type(self), (self.code, self.request)
 
 
 class BitbankNetworkError(BitbankError):
-    """Transport failure: connection error, timeout, or non-JSON response.
+    """No usable answer: connection error, timeout, or malformed response.
 
-    The request may or may not have reached the exchange. If an order
-    request fails with this error, check active orders before retrying —
-    a blind retry can place the order twice.
+    The request may or may not have reached the exchange, so
+    ``outcome_unknown`` is always ``True``.
     """
 
+    outcome_unknown = True
 
-# Official descriptions from
+
+class BitbankCredentialsError(BitbankError):
+    """A private method was called on a client without credentials.
+
+    Nothing was sent, so ``outcome_unknown`` is always ``False``.
+    """
+
+    outcome_unknown = False
+
+
+# Descriptions condensed from the official list at
 # https://github.com/bitbankinc/bitbank-api-docs/blob/master/errors.md,
-# limited to codes that this SDK's endpoints can return (withdrawal, lending,
-# and login-flow codes are omitted, as are the corresponding endpoints).
-ERROR_CODES: dict[int, str] = {
+# limited to codes that this SDK's requests can return. The omitted ones
+# belong to features it does not use, such as withdrawals, deposits,
+# lending, login flows, and the ACCESS-TIME-WINDOW method.
+ERROR_CODES: Mapping[int, str] = MappingProxyType({
     10000: "URL not found",
     10001: "system error",
     10002: "malformed request",
@@ -52,20 +95,20 @@ ERROR_CODES: dict[int, str] = {
     10007: "system maintenance",
     10008: "server is busy — retry later",
     10009: "too many requests — retry later with decreased requests",
-    20001: "authentication failed",
+    20001: "API authorization failed",
     20002: "invalid ACCESS-KEY",
     20003: "ACCESS-KEY not found",
     20004: "ACCESS-NONCE not found",
     20005: "invalid ACCESS-SIGNATURE",
     20039: "invalid ACCESS-NONCE",
-    30001: "missing order quantity",
+    30001: "missing order amount",
     30006: "missing order id",
     30007: "missing order id array",
     30012: "missing order price",
     30013: "missing side",
     30015: "missing order type",
     30101: "missing trigger price",
-    40001: "invalid order quantity",
+    40001: "invalid order amount",
     40006: "invalid count",
     40007: "invalid end param",
     40008: "invalid end_id",
@@ -80,8 +123,8 @@ ERROR_CODES: dict[int, str] = {
     40113: "invalid post_only",
     40114: "post_only cannot be specified with such order type",
     40164: "invalid position side",
-    40165: "cannot be margin trading with such pair",
-    40200: "stop open orders cannot be accepted",
+    40167: "cannot be margin trading with such pair",
+    40202: "stop open orders cannot be accepted",
     50003: "account is restricted",
     50004: "account is provisional",
     50005: "account is blocked",
@@ -97,16 +140,16 @@ ERROR_CODES: dict[int, str] = {
     50060: "temporarily restricting new margin orders — retry after a while",
     50061: "exceeds available balance for open order",
     50062: "exceeds total margin position",
-    50072: "buy orders cannot be used in spot transactions",
-    50073: "sell orders cannot be used in spot transactions",
-    50078: "open orders cannot be used in margin trading",
-    50079: "close orders cannot be used in margin trading",
-    50080: "open orders cannot be used in margin trading",
-    50081: "close orders cannot be used in margin trading",
-    60001: "insufficient amount",
-    60002: "market buy order quantity has exceeded the upper limit",
-    60003: "order quantity has exceeded the limit",
-    60004: "order quantity has exceeded the lower threshold",
+    50075: "spot buy orders are not available",
+    50076: "spot sell orders are not available",
+    50081: "margin sell orders to open positions are not available",
+    50082: "margin sell orders to close positions are not available",
+    50083: "margin buy orders to open positions are not available",
+    50084: "margin buy orders to close positions are not available",
+    60001: "insufficient funds",
+    60002: "market buy order amount has exceeded the upper limit",
+    60003: "order amount has exceeded the limit",
+    60004: "order amount has exceeded the lower threshold",
     60005: "order price has exceeded the upper limit",
     60006: "order price has exceeded the lower limit",
     60011: "too many simultaneous orders (limit: 30)",
@@ -120,7 +163,7 @@ ERROR_CODES: dict[int, str] = {
     70005: "buy orders are temporarily restricted",
     70006: "sell orders are temporarily restricted",
     70009: "market orders are temporarily restricted — use a limit order",
-    70010: "minimum order quantity is temporarily increased",
+    70010: "minimum order amount is temporarily increased",
     70011: "system is busy — try again",
     70012: "system error",
     70013: "orders and cancels are temporarily restricted",
@@ -134,5 +177,10 @@ ERROR_CODES: dict[int, str] = {
     70024: "long open orders are temporarily restricted",
     70025: "short open orders are temporarily restricted",
     70026: "orders are temporarily restricted",
-}
-"""bitbank error code → human-readable description."""
+})
+"""bitbank error code → human-readable description (read-only)."""
+
+# Codes after which the exchange may still have acted on the request.
+_OUTCOME_UNKNOWN_CODES = frozenset({
+    10001, 10003, 10005, 70001, 70002, 70003, 70012,
+})
