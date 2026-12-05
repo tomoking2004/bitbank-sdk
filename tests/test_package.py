@@ -1,4 +1,4 @@
-"""Package surface: exports, the error-code table, and README agreement."""
+"""Package surface: exports, the error-code table, and docs agreement."""
 
 import dataclasses
 import inspect
@@ -12,7 +12,10 @@ import bitbank
 from bitbank import errors, models
 
 ROOT = Path(__file__).parents[1]
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+# The documentation in each language: the README, then the pages it links to.
+DOCS = {
+    "en": ("README.md", "docs/errors.md", "docs/api.md"),
+}
 
 METHODS = {
     name: member
@@ -26,7 +29,7 @@ MODELS = [
 
 
 def _signature(name: str, function) -> str:
-    """Render *function* the way the README writes a signature."""
+    """Render *function* the way the docs write a signature."""
     parameters = []
     keyword_only = False
     for parameter in inspect.signature(function).parameters.values():
@@ -40,6 +43,20 @@ def _signature(name: str, function) -> str:
         else:
             parameters.append(f"{parameter.name}={parameter.default!r}")
     return f"{name}({', '.join(parameters)})"
+
+
+def _read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def _examples(text: str) -> list[str]:
+    return re.findall(r"```python\n(.*?)```", text, re.S)
+
+
+@pytest.fixture(params=DOCS)
+def docs(request) -> str:
+    """The whole documentation of one language as a single text."""
+    return "\n".join(_read(path) for path in DOCS[request.param])
 
 
 def test_every_export_resolves_and_is_listed_once():
@@ -97,43 +114,43 @@ def test_error_codes_cannot_be_changed():
         bitbank.ERROR_CODES[60001] = "fine"
 
 
-def test_readme_names_every_public_name():
+def test_docs_name_every_public_name(docs):
     for name in [*bitbank.__all__, *METHODS]:
-        assert re.search(rf"\b{name}\b", README), name
+        assert re.search(rf"\b{name}\b", docs), name
 
 
-def test_readme_names_only_methods_that_exist():
-    mentioned = set(re.findall(r"\b(?:fetch|create|cancel)_\w+", README))
+def test_docs_name_only_methods_that_exist(docs):
+    mentioned = set(re.findall(r"\b(?:fetch|create|cancel)_\w+", docs))
     assert mentioned == set(METHODS) - {"close"}
 
 
-def test_readme_signatures_match_the_code():
+def test_docs_signatures_match_the_code(docs):
     documented = set(re.findall(
-        r"^\| `((?:fetch|create|cancel)_\w+\(.*?\))` \|", README, re.M,
+        r"^\| `((?:fetch|create|cancel)_\w+\(.*?\))` \|", docs, re.M,
     ))
     assert documented == {
         _signature(name, method)
         for name, method in METHODS.items() if name != "close"
     }
-    assert f"`{_signature('Client', bitbank.Client)}`" in README
+    assert f"`{_signature('Client', bitbank.Client)}`" in docs
 
 
-def test_readme_lists_every_accepted_value():
+def test_docs_list_every_accepted_value(docs):
     for alias in ("CandleType", "OrderType", "Side", "PositionSide",
                   "SortOrder"):
         for value in typing.get_args(getattr(bitbank, alias)):
-            assert re.search(rf"[`\"]{value}[`\"]", README), (alias, value)
+            assert re.search(rf"[`\"]{value}[`\"]", docs), (alias, value)
 
 
-def test_readme_examples_are_valid_python():
-    examples = re.findall(r"```python\n(.*?)```", README, re.S)
+def test_docs_examples_are_valid_python(docs):
+    examples = _examples(docs)
     assert len(examples) == 3
     for example in examples:
-        compile(example, "README.md", "exec")
+        compile(example, "docs", "exec")
 
 
-def test_readme_error_table_matches_the_unknown_outcome_codes():
-    row = re.search(r"^\| `BitbankAPIError` \|.*$", README, re.M).group()
+def test_docs_error_table_matches_the_unknown_outcome_codes(docs):
+    row = re.search(r"^\| `BitbankAPIError` \|.*$", docs, re.M).group()
     listed = {int(code) for code in re.findall(r"`(\d{5})`", row)}
     unknown = {
         code for code in bitbank.ERROR_CODES
