@@ -1,5 +1,7 @@
 # API reference
 
+English | [日本語](ja/api.md)
+
 ## Client
 
 `Client(api_key=None, api_secret=None, *, timeout=10.0, session=None)`

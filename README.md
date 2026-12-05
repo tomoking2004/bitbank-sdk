@@ -1,5 +1,7 @@
 # bitbank-sdk
 
+English | [日本語](README.ja.md)
+
 Python SDK for the [bitbank](https://bitbank.cc) REST API.
 
 Market data (ticker, depth, candles, transactions) and trading

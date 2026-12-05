@@ -1,5 +1,7 @@
 # Error handling
 
+English | [日本語](ja/errors.md)
+
 A returned value is always real data. A request that fails raises one of
 these:
 

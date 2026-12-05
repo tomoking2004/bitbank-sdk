@@ -15,6 +15,7 @@ ROOT = Path(__file__).parents[1]
 # The documentation in each language: the README, then the pages it links to.
 DOCS = {
     "en": ("README.md", "docs/errors.md", "docs/api.md"),
+    "ja": ("README.ja.md", "docs/ja/errors.md", "docs/ja/api.md"),
 }
 
 METHODS = {
@@ -158,6 +159,11 @@ def test_docs_error_table_matches_the_unknown_outcome_codes(docs):
     }
     # The row writes 70001–70003 as a range and cites two plain rejections.
     assert listed | {70002} == unknown | {60001, 10009}
+
+
+def test_translations_keep_the_examples_of_the_english_pages():
+    for english, japanese in zip(DOCS["en"], DOCS["ja"]):
+        assert _examples(_read(japanese)) == _examples(_read(english)), japanese
 
 
 def test_version_is_a_release_number():
